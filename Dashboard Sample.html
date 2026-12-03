@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Annotation Quality Dashboard (Sample)</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+:root{--color-fg:#1f1e1d;--color-fg-muted:#6b6a68;--color-bg:#f5f4ef;--color-panel:#ffffff;--color-border-line:#e3e1da;
+--color-ok:#2f7d4f;--color-warn:#b7791f;--color-bad:#c2412d;
+--font-anthropic-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--font-anthropic-serif:Georgia,"Times New Roman",serif;
+--cds-font-size-caption:12px;--cds-font-size-body:14px;--cds-font-size-heading:18px;--cds-font-size-title:28px;--cds-font-weight-medium:600;
+--cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:16px;--cds-gap-lg:24px;--cds-gap-xl:32px;--cds-pad-lg:16px;--cds-radius:8px;
+--cds-chart-muted:#b9b6ad;--cds-chart-status-critical:#c2412d;--cds-chart-grid:#ecebe6;--cds-chart-axis:#cfccc4;--cds-chart-reference:#6b6a68;
+--cds-text-secondary:#6b6a68;--cds-surface-popover:#ffffff;--cds-border:#e3e1da;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.12);
+--s0:#2b6cb0;--s1:#d97706;--s2:#2f855a;--s3:#805ad5;--s4:#c53030}
+@media (prefers-color-scheme:dark){:root{--color-fg:#ecebe6;--color-fg-muted:#a3a19b;--color-bg:#1c1c1b;--color-panel:#262624;--color-border-line:#3a3936;
+--cds-chart-grid:#33322f;--cds-chart-axis:#4a4844;--cds-chart-reference:#a3a19b;--cds-text-secondary:#a3a19b;--cds-surface-popover:#2e2e2c;--cds-border:#3a3936;--cds-chart-muted:#5e5c57;
+--s0:#63b3ed;--s1:#f6ad55;--s2:#68d391;--s3:#b794f4;--s4:#fc8181}}
+html,body{margin:0;background:var(--color-bg)}
+#dash-root{max-width:1200px;margin:0 auto;padding:24px 20px 48px}
+.dash-select{font:inherit;font-size:13px;color:var(--color-fg);background-color:var(--color-panel);border:1px solid var(--color-border-line);border-radius:6px;padding:4px 8px}
+</style>
+<style>
+.qa { font-family: var(--font-anthropic-sans); color: var(--color-fg); display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
+.qa h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+.qa h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+.qa h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: 0; }
+.qa-sub { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: var(--cds-gap-xs) 0 0; }
+.qa-take { margin: var(--cds-gap-sm) 0 0; max-width: 60em; line-height: 1.5; }
+.qa-take b { font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
+.qa-note { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: 0 0 var(--cds-gap-md); max-width: 60em; }
+.qa-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cds-gap-md); }
+.qa-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; }
+.qa-tile-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.qa-tile-val { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; margin: var(--cds-gap-xs) 0; white-space: nowrap; }
+.qa-tile-chg { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.qa-good { color: var(--color-ok); } .qa-bad { color: var(--color-bad); } .qa-flat { color: var(--color-fg-muted); }
+.qa-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--cds-gap-md); }
+.qa-head { display: flex; justify-content: space-between; align-items: center; gap: var(--cds-gap-sm); flex-wrap: wrap; margin-bottom: var(--cds-gap-sm); }
+.qa-seg { display: inline-flex; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); overflow: hidden; }
+.qa-seg button { font: inherit; font-size: var(--cds-font-size-caption); background: transparent; color: var(--color-fg-muted); border: 0; padding: 4px 10px; cursor: pointer; }
+.qa-seg button[aria-pressed="true"] { background: var(--color-bg); color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+.qa-chart { position: relative; min-height: 300px; }
+.qa-chart svg { display: block; width: 100%; }
+.qa-chart svg text { font-size: var(--cds-font-size-caption); fill: var(--cds-text-secondary); }
+.qa-chart .qa-axis path, .qa-chart .qa-axis line { stroke: var(--cds-chart-axis); }
+.qa-chart .qa-gridl line { stroke: var(--cds-chart-grid); }
+.qa-chart .qa-gridl path { display: none; }
+.qa-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 6px 8px; font-size: var(--cds-font-size-caption); color: var(--color-fg); white-space: nowrap; z-index: 5; display: none; font-variant-numeric: tabular-nums; }
+.qa-tip .m { color: var(--cds-text-secondary); }
+.qa-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm) var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: var(--cds-gap-sm); }
+.qa-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.qa-sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.qa-swl { width: 14px; height: 0; border-top: 2px dashed var(--cds-chart-reference); display: inline-block; }
+.qa-tablewrap { overflow-x: auto; }
+.qa-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+.qa-table th, .qa-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+.qa-table th:first-child, .qa-table td:first-child { text-align: left; }
+.qa-table th { color: var(--color-fg-muted); font-weight: var(--cds-font-weight-medium); cursor: pointer; user-select: none; vertical-align: bottom; }
+.qa-table th[aria-sort="ascending"]::after { content: " ▲"; } .qa-table th[aria-sort="descending"]::after { content: " ▼"; }
+.qa-table th.qa-grp { border-left: 1px solid var(--color-border-line); }
+.qa-table td.qa-grp { border-left: 1px solid var(--color-border-line); }
+.qa-table td.qa-low { color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
+.qa-table td.qa-high { color: var(--color-ok); }
+.qa-table tbody tr:hover { background: var(--color-bg); }
+.qa-fail { color: var(--color-bad); font-size: var(--cds-font-size-caption); }
+.qa details { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.qa details summary { cursor: pointer; color: var(--color-fg); }
+.qa details dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--cds-gap-md); margin: var(--cds-gap-sm) 0; }
+.qa details dt { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+.qa details dd { margin: 0; }
+@media print { .qa-seg, .qa-select-wrap { display: none; } }
+</style>
+</head>
+<body>
+<div id="dash-root">
+<script>
+window.SAMPLE_ROWS = [{"date": "2026-11-19", "annotator": "Ana Reyes", "tasks_done": 37, "tasks_reviewed": 16, "first_pass": 12, "accepted": 16, "handle_min": 336.3, "err_label": 0, "err_timestamp": 4, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-19", "annotator": "Marco Villanueva", "tasks_done": 43, "tasks_reviewed": 16, "first_pass": 13, "accepted": 16, "handle_min": 508.6, "err_label": 0, "err_timestamp": 2, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-19", "annotator": "Priya Nair", "tasks_done": 47, "tasks_reviewed": 21, "first_pass": 19, "accepted": 21, "handle_min": 365.4, "err_label": 0, "err_timestamp": 2, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-19", "annotator": "Jomar Santos", "tasks_done": 49, "tasks_reviewed": 21, "first_pass": 14, "accepted": 20, "handle_min": 320.6, "err_label": 0, "err_timestamp": 4, "err_missed": 1, "err_guideline": 2, "err_format": 0}, {"date": "2026-11-19", "annotator": "Lena Fischer", "tasks_done": 48, "tasks_reviewed": 20, "first_pass": 18, "accepted": 19, "handle_min": 472.0, "err_label": 0, "err_timestamp": 1, "err_missed": 1, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-19", "annotator": "Kofi Mensah", "tasks_done": 31, "tasks_reviewed": 12, "first_pass": 7, "accepted": 11, "handle_min": 447.7, "err_label": 0, "err_timestamp": 5, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-19", "annotator": "Bea Dizon", "tasks_done": 42, "tasks_reviewed": 17, "first_pass": 17, "accepted": 17, "handle_min": 380.2, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-19", "annotator": "Raj Patel", "tasks_done": 44, "tasks_reviewed": 19, "first_pass": 16, "accepted": 19, "handle_min": 389.4, "err_label": 1, "err_timestamp": 2, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-19", "annotator": "Carla Mendoza", "tasks_done": 32, "tasks_reviewed": 11, "first_pass": 10, "accepted": 11, "handle_min": 354.7, "err_label": 0, "err_timestamp": 0, "err_missed": 1, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-19", "annotator": "Tomas Ilagan", "tasks_done": 41, "tasks_reviewed": 15, "first_pass": 15, "accepted": 15, "handle_min": 429.0, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-20", "annotator": "Ana Reyes", "tasks_done": 44, "tasks_reviewed": 19, "first_pass": 16, "accepted": 19, "handle_min": 419.7, "err_label": 0, "err_timestamp": 2, "err_missed": 1, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-20", "annotator": "Marco Villanueva", "tasks_done": 56, "tasks_reviewed": 20, "first_pass": 17, "accepted": 20, "handle_min": 657.3, "err_label": 0, "err_timestamp": 1, "err_missed": 2, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-20", "annotator": "Priya Nair", "tasks_done": 42, "tasks_reviewed": 18, "first_pass": 15, "accepted": 18, "handle_min": 313.8, "err_label": 0, "err_timestamp": 2, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-20", "annotator": "Jomar Santos", "tasks_done": 47, "tasks_reviewed": 18, "first_pass": 14, "accepted": 18, "handle_min": 301.5, "err_label": 1, "err_timestamp": 2, "err_missed": 3, "err_guideline": 1, "err_format": 1}, {"date": "2026-11-20", "annotator": "Lena Fischer", "tasks_done": 35, "tasks_reviewed": 13, "first_pass": 11, "accepted": 13, "handle_min": 348.4, "err_label": 0, "err_timestamp": 2, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-20", "annotator": "Kofi Mensah", "tasks_done": 26, "tasks_reviewed": 10, "first_pass": 9, "accepted": 10, "handle_min": 382.1, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-20", "annotator": "Bea Dizon", "tasks_done": 44, "tasks_reviewed": 19, "first_pass": 18, "accepted": 19, "handle_min": 410.3, "err_label": 0, "err_timestamp": 0, "err_missed": 1, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-20", "annotator": "Raj Patel", "tasks_done": 45, "tasks_reviewed": 16, "first_pass": 14, "accepted": 16, "handle_min": 392.7, "err_label": 0, "err_timestamp": 2, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-20", "annotator": "Carla Mendoza", "tasks_done": 36, "tasks_reviewed": 14, "first_pass": 11, "accepted": 13, "handle_min": 430.1, "err_label": 1, "err_timestamp": 3, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-20", "annotator": "Tomas Ilagan", "tasks_done": 35, "tasks_reviewed": 15, "first_pass": 13, "accepted": 15, "handle_min": 319.9, "err_label": 0, "err_timestamp": 2, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-23", "annotator": "Ana Reyes", "tasks_done": 42, "tasks_reviewed": 18, "first_pass": 18, "accepted": 18, "handle_min": 359.0, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-23", "annotator": "Marco Villanueva", "tasks_done": 41, "tasks_reviewed": 16, "first_pass": 15, "accepted": 16, "handle_min": 446.7, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-23", "annotator": "Priya Nair", "tasks_done": 48, "tasks_reviewed": 18, "first_pass": 16, "accepted": 18, "handle_min": 404.8, "err_label": 1, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-23", "annotator": "Jomar Santos", "tasks_done": 54, "tasks_reviewed": 20, "first_pass": 16, "accepted": 19, "handle_min": 341.0, "err_label": 2, "err_timestamp": 0, "err_missed": 2, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-23", "annotator": "Lena Fischer", "tasks_done": 37, "tasks_reviewed": 13, "first_pass": 13, "accepted": 13, "handle_min": 382.0, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-23", "annotator": "Kofi Mensah", "tasks_done": 36, "tasks_reviewed": 15, "first_pass": 14, "accepted": 15, "handle_min": 468.8, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-23", "annotator": "Bea Dizon", "tasks_done": 42, "tasks_reviewed": 16, "first_pass": 13, "accepted": 15, "handle_min": 394.8, "err_label": 1, "err_timestamp": 3, "err_missed": 1, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-23", "annotator": "Raj Patel", "tasks_done": 47, "tasks_reviewed": 19, "first_pass": 18, "accepted": 18, "handle_min": 401.2, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-23", "annotator": "Carla Mendoza", "tasks_done": 37, "tasks_reviewed": 16, "first_pass": 15, "accepted": 15, "handle_min": 433.1, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-23", "annotator": "Tomas Ilagan", "tasks_done": 38, "tasks_reviewed": 15, "first_pass": 11, "accepted": 14, "handle_min": 386.1, "err_label": 0, "err_timestamp": 2, "err_missed": 2, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-24", "annotator": "Ana Reyes", "tasks_done": 44, "tasks_reviewed": 17, "first_pass": 15, "accepted": 16, "handle_min": 384.5, "err_label": 0, "err_timestamp": 2, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-24", "annotator": "Marco Villanueva", "tasks_done": 45, "tasks_reviewed": 18, "first_pass": 13, "accepted": 17, "handle_min": 454.6, "err_label": 2, "err_timestamp": 3, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-24", "annotator": "Priya Nair", "tasks_done": 45, "tasks_reviewed": 18, "first_pass": 17, "accepted": 18, "handle_min": 335.8, "err_label": 0, "err_timestamp": 1, "err_missed": 1, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-24", "annotator": "Jomar Santos", "tasks_done": 58, "tasks_reviewed": 24, "first_pass": 18, "accepted": 24, "handle_min": 349.1, "err_label": 1, "err_timestamp": 3, "err_missed": 2, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-24", "annotator": "Lena Fischer", "tasks_done": 42, "tasks_reviewed": 18, "first_pass": 18, "accepted": 18, "handle_min": 427.2, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-24", "annotator": "Kofi Mensah", "tasks_done": 29, "tasks_reviewed": 11, "first_pass": 10, "accepted": 11, "handle_min": 437.1, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 1}, {"date": "2026-11-24", "annotator": "Bea Dizon", "tasks_done": 48, "tasks_reviewed": 17, "first_pass": 14, "accepted": 17, "handle_min": 407.5, "err_label": 0, "err_timestamp": 3, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-24", "annotator": "Raj Patel", "tasks_done": 46, "tasks_reviewed": 17, "first_pass": 15, "accepted": 16, "handle_min": 418.9, "err_label": 0, "err_timestamp": 2, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-24", "annotator": "Carla Mendoza", "tasks_done": 42, "tasks_reviewed": 18, "first_pass": 13, "accepted": 17, "handle_min": 480.4, "err_label": 0, "err_timestamp": 1, "err_missed": 3, "err_guideline": 2, "err_format": 0}, {"date": "2026-11-24", "annotator": "Tomas Ilagan", "tasks_done": 42, "tasks_reviewed": 19, "first_pass": 18, "accepted": 19, "handle_min": 428.1, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-25", "annotator": "Ana Reyes", "tasks_done": 41, "tasks_reviewed": 17, "first_pass": 17, "accepted": 17, "handle_min": 394.9, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-25", "annotator": "Marco Villanueva", "tasks_done": 38, "tasks_reviewed": 16, "first_pass": 14, "accepted": 15, "handle_min": 404.9, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-25", "annotator": "Priya Nair", "tasks_done": 44, "tasks_reviewed": 20, "first_pass": 20, "accepted": 20, "handle_min": 329.8, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-25", "annotator": "Jomar Santos", "tasks_done": 54, "tasks_reviewed": 21, "first_pass": 18, "accepted": 21, "handle_min": 343.5, "err_label": 1, "err_timestamp": 1, "err_missed": 2, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-25", "annotator": "Lena Fischer", "tasks_done": 43, "tasks_reviewed": 15, "first_pass": 14, "accepted": 15, "handle_min": 441.9, "err_label": 0, "err_timestamp": 0, "err_missed": 1, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-25", "annotator": "Kofi Mensah", "tasks_done": 34, "tasks_reviewed": 15, "first_pass": 13, "accepted": 15, "handle_min": 467.6, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-25", "annotator": "Bea Dizon", "tasks_done": 39, "tasks_reviewed": 15, "first_pass": 13, "accepted": 15, "handle_min": 350.0, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 1}, {"date": "2026-11-25", "annotator": "Raj Patel", "tasks_done": 47, "tasks_reviewed": 18, "first_pass": 16, "accepted": 16, "handle_min": 414.8, "err_label": 0, "err_timestamp": 1, "err_missed": 1, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-25", "annotator": "Carla Mendoza", "tasks_done": 35, "tasks_reviewed": 13, "first_pass": 11, "accepted": 13, "handle_min": 401.1, "err_label": 1, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-25", "annotator": "Tomas Ilagan", "tasks_done": 37, "tasks_reviewed": 14, "first_pass": 12, "accepted": 14, "handle_min": 336.0, "err_label": 0, "err_timestamp": 2, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-26", "annotator": "Ana Reyes", "tasks_done": 47, "tasks_reviewed": 20, "first_pass": 19, "accepted": 20, "handle_min": 403.6, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-26", "annotator": "Marco Villanueva", "tasks_done": 49, "tasks_reviewed": 17, "first_pass": 16, "accepted": 16, "handle_min": 508.8, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 1}, {"date": "2026-11-26", "annotator": "Priya Nair", "tasks_done": 43, "tasks_reviewed": 16, "first_pass": 15, "accepted": 15, "handle_min": 306.6, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-26", "annotator": "Jomar Santos", "tasks_done": 56, "tasks_reviewed": 24, "first_pass": 20, "accepted": 24, "handle_min": 349.9, "err_label": 0, "err_timestamp": 1, "err_missed": 5, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-26", "annotator": "Lena Fischer", "tasks_done": 32, "tasks_reviewed": 11, "first_pass": 11, "accepted": 11, "handle_min": 288.2, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-26", "annotator": "Kofi Mensah", "tasks_done": 32, "tasks_reviewed": 12, "first_pass": 12, "accepted": 12, "handle_min": 421.8, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-26", "annotator": "Bea Dizon", "tasks_done": 44, "tasks_reviewed": 17, "first_pass": 13, "accepted": 17, "handle_min": 352.1, "err_label": 2, "err_timestamp": 2, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-26", "annotator": "Raj Patel", "tasks_done": 33, "tasks_reviewed": 13, "first_pass": 12, "accepted": 13, "handle_min": 270.5, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-26", "annotator": "Carla Mendoza", "tasks_done": 43, "tasks_reviewed": 16, "first_pass": 15, "accepted": 16, "handle_min": 507.7, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-26", "annotator": "Tomas Ilagan", "tasks_done": 45, "tasks_reviewed": 18, "first_pass": 16, "accepted": 18, "handle_min": 442.9, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-27", "annotator": "Ana Reyes", "tasks_done": 44, "tasks_reviewed": 20, "first_pass": 19, "accepted": 19, "handle_min": 391.1, "err_label": 0, "err_timestamp": 0, "err_missed": 2, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-27", "annotator": "Marco Villanueva", "tasks_done": 40, "tasks_reviewed": 15, "first_pass": 14, "accepted": 15, "handle_min": 406.3, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-27", "annotator": "Priya Nair", "tasks_done": 54, "tasks_reviewed": 24, "first_pass": 24, "accepted": 24, "handle_min": 379.1, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-27", "annotator": "Jomar Santos", "tasks_done": 58, "tasks_reviewed": 23, "first_pass": 21, "accepted": 23, "handle_min": 337.9, "err_label": 0, "err_timestamp": 0, "err_missed": 3, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-27", "annotator": "Lena Fischer", "tasks_done": 39, "tasks_reviewed": 16, "first_pass": 16, "accepted": 16, "handle_min": 352.8, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-27", "annotator": "Kofi Mensah", "tasks_done": 35, "tasks_reviewed": 13, "first_pass": 13, "accepted": 13, "handle_min": 436.6, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-27", "annotator": "Bea Dizon", "tasks_done": 35, "tasks_reviewed": 14, "first_pass": 13, "accepted": 14, "handle_min": 301.3, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-27", "annotator": "Raj Patel", "tasks_done": 53, "tasks_reviewed": 21, "first_pass": 19, "accepted": 21, "handle_min": 439.2, "err_label": 1, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-27", "annotator": "Carla Mendoza", "tasks_done": 35, "tasks_reviewed": 14, "first_pass": 12, "accepted": 14, "handle_min": 410.2, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-27", "annotator": "Tomas Ilagan", "tasks_done": 40, "tasks_reviewed": 15, "first_pass": 14, "accepted": 14, "handle_min": 336.3, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-30", "annotator": "Ana Reyes", "tasks_done": 45, "tasks_reviewed": 17, "first_pass": 15, "accepted": 16, "handle_min": 400.4, "err_label": 0, "err_timestamp": 0, "err_missed": 1, "err_guideline": 1, "err_format": 0}, {"date": "2026-11-30", "annotator": "Marco Villanueva", "tasks_done": 41, "tasks_reviewed": 15, "first_pass": 15, "accepted": 15, "handle_min": 441.2, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-30", "annotator": "Priya Nair", "tasks_done": 47, "tasks_reviewed": 20, "first_pass": 19, "accepted": 20, "handle_min": 360.8, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-30", "annotator": "Jomar Santos", "tasks_done": 56, "tasks_reviewed": 20, "first_pass": 18, "accepted": 20, "handle_min": 308.4, "err_label": 2, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 1}, {"date": "2026-11-30", "annotator": "Lena Fischer", "tasks_done": 36, "tasks_reviewed": 16, "first_pass": 15, "accepted": 15, "handle_min": 345.9, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-30", "annotator": "Kofi Mensah", "tasks_done": 25, "tasks_reviewed": 9, "first_pass": 8, "accepted": 8, "handle_min": 355.2, "err_label": 1, "err_timestamp": 0, "err_missed": 1, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-30", "annotator": "Bea Dizon", "tasks_done": 40, "tasks_reviewed": 17, "first_pass": 15, "accepted": 16, "handle_min": 308.4, "err_label": 0, "err_timestamp": 0, "err_missed": 2, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-30", "annotator": "Raj Patel", "tasks_done": 46, "tasks_reviewed": 17, "first_pass": 17, "accepted": 17, "handle_min": 395.8, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-11-30", "annotator": "Carla Mendoza", "tasks_done": 36, "tasks_reviewed": 13, "first_pass": 9, "accepted": 11, "handle_min": 399.3, "err_label": 1, "err_timestamp": 0, "err_missed": 1, "err_guideline": 3, "err_format": 0}, {"date": "2026-11-30", "annotator": "Tomas Ilagan", "tasks_done": 45, "tasks_reviewed": 16, "first_pass": 15, "accepted": 16, "handle_min": 371.7, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 1}, {"date": "2026-12-01", "annotator": "Ana Reyes", "tasks_done": 40, "tasks_reviewed": 18, "first_pass": 18, "accepted": 18, "handle_min": 329.3, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-01", "annotator": "Marco Villanueva", "tasks_done": 41, "tasks_reviewed": 17, "first_pass": 16, "accepted": 16, "handle_min": 395.7, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-01", "annotator": "Priya Nair", "tasks_done": 46, "tasks_reviewed": 17, "first_pass": 17, "accepted": 17, "handle_min": 326.1, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-01", "annotator": "Jomar Santos", "tasks_done": 46, "tasks_reviewed": 16, "first_pass": 14, "accepted": 16, "handle_min": 269.5, "err_label": 0, "err_timestamp": 0, "err_missed": 2, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-01", "annotator": "Lena Fischer", "tasks_done": 32, "tasks_reviewed": 14, "first_pass": 11, "accepted": 13, "handle_min": 284.4, "err_label": 1, "err_timestamp": 1, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-12-01", "annotator": "Kofi Mensah", "tasks_done": 30, "tasks_reviewed": 13, "first_pass": 13, "accepted": 13, "handle_min": 411.3, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-01", "annotator": "Bea Dizon", "tasks_done": 44, "tasks_reviewed": 16, "first_pass": 14, "accepted": 16, "handle_min": 366.0, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 2, "err_format": 0}, {"date": "2026-12-01", "annotator": "Raj Patel", "tasks_done": 42, "tasks_reviewed": 15, "first_pass": 13, "accepted": 15, "handle_min": 332.0, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-12-01", "annotator": "Carla Mendoza", "tasks_done": 43, "tasks_reviewed": 18, "first_pass": 16, "accepted": 17, "handle_min": 450.4, "err_label": 0, "err_timestamp": 0, "err_missed": 1, "err_guideline": 1, "err_format": 1}, {"date": "2026-12-01", "annotator": "Tomas Ilagan", "tasks_done": 42, "tasks_reviewed": 18, "first_pass": 15, "accepted": 17, "handle_min": 345.9, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 1, "err_format": 1}, {"date": "2026-12-02", "annotator": "Ana Reyes", "tasks_done": 47, "tasks_reviewed": 19, "first_pass": 16, "accepted": 17, "handle_min": 405.2, "err_label": 1, "err_timestamp": 1, "err_missed": 1, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-02", "annotator": "Marco Villanueva", "tasks_done": 37, "tasks_reviewed": 16, "first_pass": 15, "accepted": 16, "handle_min": 380.0, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-02", "annotator": "Priya Nair", "tasks_done": 51, "tasks_reviewed": 21, "first_pass": 21, "accepted": 21, "handle_min": 383.9, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-02", "annotator": "Jomar Santos", "tasks_done": 52, "tasks_reviewed": 22, "first_pass": 15, "accepted": 21, "handle_min": 317.3, "err_label": 1, "err_timestamp": 0, "err_missed": 3, "err_guideline": 2, "err_format": 2}, {"date": "2026-12-02", "annotator": "Lena Fischer", "tasks_done": 40, "tasks_reviewed": 14, "first_pass": 13, "accepted": 13, "handle_min": 378.8, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-02", "annotator": "Kofi Mensah", "tasks_done": 34, "tasks_reviewed": 13, "first_pass": 12, "accepted": 13, "handle_min": 413.3, "err_label": 0, "err_timestamp": 1, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-02", "annotator": "Bea Dizon", "tasks_done": 34, "tasks_reviewed": 15, "first_pass": 14, "accepted": 15, "handle_min": 282.5, "err_label": 1, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-02", "annotator": "Raj Patel", "tasks_done": 47, "tasks_reviewed": 17, "first_pass": 16, "accepted": 17, "handle_min": 339.8, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 1, "err_format": 0}, {"date": "2026-12-02", "annotator": "Carla Mendoza", "tasks_done": 46, "tasks_reviewed": 18, "first_pass": 18, "accepted": 18, "handle_min": 473.0, "err_label": 0, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}, {"date": "2026-12-02", "annotator": "Tomas Ilagan", "tasks_done": 40, "tasks_reviewed": 17, "first_pass": 15, "accepted": 16, "handle_min": 348.7, "err_label": 3, "err_timestamp": 0, "err_missed": 0, "err_guideline": 0, "err_format": 0}];
+(() => {
+  const calcs = {}, cache = {}, draws = {}, onDataFns = [];
+  const data = (id) => {
+    if (id === 'daily') return {status: 'ok', data: window.SAMPLE_ROWS};
+    if (!calcs[id]) return {status: 'missing', data: []};
+    if (!(id in cache)) cache[id] = calcs[id].fn(...calcs[id].inputs.map((i) => data(i).data));
+    return {status: 'ok', data: cache[id]};
+  };
+  const runDraw = (name) => document.querySelectorAll('[data-draw="' + name + '"]').forEach((el) => { try { draws[name](el); } catch (e) { console.error(name, e); } });
+  window.dash = {
+    colors: ['var(--s0)', 'var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)'],
+    calc: (id, o) => { calcs[id] = o; },
+    data,
+    draw: (name, fn) => { if (fn) draws[name] = fn; else if (draws[name]) runDraw(name); },
+    onData: (fn) => onDataFns.push(fn),
+    params: () => ({}), setParams() {}, resetParams() {}, setLink() {}, refresh() {}
+  };
+  window.__dashRunAll = () => { onDataFns.forEach((f) => f()); Object.keys(draws).forEach(runDraw); };
+  let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => Object.keys(draws).forEach(runDraw), 150); });
+})();
+</script>
+
+
+<div class="qa">
+  <header id="top">
+    <h1>Annotation Quality Dashboard</h1>
+    <p class="qa-sub">Sample data · 10 annotators · 10 working days (Nov 19 – Dec 2, 2026) · by date of annotation</p>
+    <p class="qa-take" id="takeaway">First-pass rate across the team is <b data-draw="t-fpr" data-source="kpis" data-field="fpr" data-row="0" class="dash-skeleton">—</b>%, and <b data-draw="t-acc" data-source="kpis" data-field="acceptance" data-row="0" class="dash-skeleton">—</b>% of reviewed tasks were accepted in the end. The most common error is <b data-draw="t-cat" data-source="kpis" data-field="top_label" data-row="0" class="dash-skeleton">—</b>, which went from <b data-draw="t-first" data-source="kpis" data-field="top_first" data-row="0" class="dash-skeleton">—</b> errors on the first day to <b data-draw="t-last" data-source="kpis" data-field="top_last" data-row="0" class="dash-skeleton">—</b> on the last.</p>
+  </header>
+
+  <section id="overview">
+    <h2>Overall quality</h2>
+    <p class="qa-note">Whole period. Change compares the last 5 working days with the 5 before.</p>
+    <div class="qa-tiles">
+      <div class="qa-card" id="tile-done">
+        <div class="qa-tile-label">Tasks completed</div>
+        <div class="qa-tile-val dash-skeleton" data-draw="k-done" data-source="kpis" data-field="tasks_done" data-row="0">—</div>
+        <div class="qa-tile-chg" data-draw="k-done-chg" data-source="kpis" data-field="done_chg" data-row="0"></div>
+      </div>
+      <div class="qa-card" id="tile-rev">
+        <div class="qa-tile-label">Tasks reviewed (QA coverage)</div>
+        <div class="qa-tile-val dash-skeleton" data-draw="k-rev" data-source="kpis" data-field="tasks_reviewed" data-row="0">—</div>
+        <div class="qa-tile-chg"><span data-draw="k-cov" data-source="kpis" data-field="coverage" data-row="0">—</span>% of completed tasks</div>
+      </div>
+      <div class="qa-card" id="tile-fpr">
+        <div class="qa-tile-label">First-pass rate</div>
+        <div class="qa-tile-val dash-skeleton"><span data-draw="k-fpr" data-source="kpis" data-field="fpr" data-row="0">—</span>%</div>
+        <div class="qa-tile-chg" data-draw="k-fpr-chg" data-source="kpis" data-field="fpr_chg" data-row="0"></div>
+      </div>
+      <div class="qa-card" id="tile-acc">
+        <div class="qa-tile-label">Total acceptance rate</div>
+        <div class="qa-tile-val dash-skeleton"><span data-draw="k-acc" data-source="kpis" data-field="acceptance" data-row="0">—</span>%</div>
+        <div class="qa-tile-chg" data-draw="k-acc-chg" data-source="kpis" data-field="acc_chg" data-row="0"></div>
+      </div>
+      <div class="qa-card" id="tile-aht">
+        <div class="qa-tile-label">AHT (minutes per task)</div>
+        <div class="qa-tile-val dash-skeleton" data-draw="k-aht" data-source="kpis" data-field="aht" data-row="0">—</div>
+        <div class="qa-tile-chg" data-draw="k-aht-chg" data-source="kpis" data-field="aht_chg" data-row="0"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="annotators">
+    <h2>Annotator metrics</h2>
+    <p class="qa-note">One row per annotator. Criterion scores = 100 minus errors per 100 reviewed tasks. Red marks the bottom three on each column, green the top three. Click a column to sort.</p>
+    <div class="qa-card qa-tablewrap">
+      <table class="qa-table" id="ann-table" data-source="by_annotator" data-row-key="annotator">
+        <thead><tr>
+          <th data-field="annotator" data-sort="annotator">Annotator</th>
+          <th data-field="tasks_done" data-sort="tasks_done">Tasks done</th>
+          <th data-field="tasks_reviewed" data-sort="tasks_reviewed">Reviewed</th>
+          <th data-field="fpr" data-sort="fpr">First pass %</th>
+          <th data-field="acceptance" data-sort="acceptance">Accepted %</th>
+          <th data-field="aht" data-sort="aht" class="qa-grp">AHT (min)</th>
+          <th data-field="tasks_per_day" data-sort="tasks_per_day">Tasks / day</th>
+          <th data-field="score_label" data-sort="score_label" class="qa-grp">Label accuracy</th>
+          <th data-field="score_timestamp" data-sort="score_timestamp">Timestamp precision</th>
+          <th data-field="score_missed" data-sort="score_missed">Missed events</th>
+          <th data-field="score_guideline" data-sort="score_guideline">Guideline adherence</th>
+          <th data-field="score_format" data-sort="score_format">Formatting</th>
+        </tr></thead>
+        <tbody data-draw="ann-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="performance">
+    <h2>Performance</h2>
+    <p class="qa-note">Dashed line is the team median. "By annotator" averages the whole period; "By day" shows each annotator as a thin line, with the median in bold.</p>
+    <div class="qa-grid2">
+      <div class="qa-card" id="aht-card">
+        <div class="qa-head"><h3>AHT (minutes per task)</h3>
+          <div class="qa-seg" data-chart="aht"><button type="button" data-mode="ann" aria-pressed="true">By annotator</button><button type="button" data-mode="day" aria-pressed="false">By day</button></div></div>
+        <div class="qa-chart" id="aht-chart" data-draw="aht-chart" data-source="by_annotator daily_ann daily_median"></div>
+        <div class="qa-legend"><span><i class="qa-sw" data-sw="0"></i>Faster than median</span><span><i class="qa-sw" data-sw="1"></i>Slower than median</span><span><i class="qa-swl"></i>Median</span></div>
+      </div>
+      <div class="qa-card" id="tpd-card">
+        <div class="qa-head"><h3>Tasks per day</h3>
+          <div class="qa-seg" data-chart="tpd"><button type="button" data-mode="ann" aria-pressed="true">By annotator</button><button type="button" data-mode="day" aria-pressed="false">By day</button></div></div>
+        <div class="qa-chart" id="tpd-chart" data-draw="tpd-chart" data-source="by_annotator daily_ann daily_median"></div>
+        <div class="qa-legend"><span><i class="qa-sw" data-sw="0"></i>Above median</span><span><i class="qa-sw" data-sw="1"></i>Below median</span><span><i class="qa-swl"></i>Median</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="scores">
+    <h2>Quality scores by annotator</h2>
+    <div class="qa-card" id="score-card">
+      <div class="qa-head"><h3>Highest to lowest</h3>
+        <span class="qa-select-wrap"><select class="dash-select" id="score-metric" aria-label="Quality metric">
+          <option value="fpr">First-pass rate</option>
+          <option value="acceptance">Total acceptance rate</option>
+          <option value="score_label">Label accuracy</option>
+          <option value="score_timestamp">Timestamp precision</option>
+          <option value="score_missed">Missed events</option>
+          <option value="score_guideline">Guideline adherence</option>
+          <option value="score_format">Formatting</option>
+        </select></span></div>
+      <div class="qa-chart" id="score-chart" data-draw="score-chart" data-source="by_annotator"></div>
+      <div class="qa-legend"><span><i class="qa-sw" data-sw="0"></i>At or above median</span><span><i class="qa-sw" data-sw="1"></i>Below median</span><span><i class="qa-swl"></i>Median</span></div>
+    </div>
+  </section>
+
+  <section id="errors">
+    <h2>Error analysis</h2>
+    <p class="qa-note">What goes wrong, regardless of who did it. Left: which error is the biggest problem overall. Right: whether it is getting fixed day over day.</p>
+    <div class="qa-grid2">
+      <div class="qa-card" id="err-total-card">
+        <h3>Total errors by criterion</h3>
+        <div class="qa-chart" id="err-total-chart" data-draw="err-total" data-source="err_by_cat"></div>
+      </div>
+      <div class="qa-card" id="err-day-card">
+        <h3>Errors per day by criterion</h3>
+        <div class="qa-chart" id="err-day-chart" data-draw="err-day" data-source="err_by_day"></div>
+        <div class="qa-legend">
+          <span><i class="qa-sw" data-sw="0"></i>Label accuracy</span>
+          <span><i class="qa-sw" data-sw="1"></i>Timestamp precision</span>
+          <span><i class="qa-sw" data-sw="2"></i>Missed events</span>
+          <span><i class="qa-sw" data-sw="3"></i>Guideline adherence</span>
+          <span><i class="qa-sw" data-sw="4"></i>Formatting</span>
+        </div>
+      </div>
+    </div>
+    <div class="qa-card" id="heat-card" style="margin-top: var(--cds-gap-md)">
+      <h3>Error hotspots: errors per 100 reviewed tasks</h3>
+      <p class="qa-note" style="margin-top: var(--cds-gap-xs)">Darker cells show where an annotator struggles with a specific criterion, which points to targeted coaching rather than a guideline fix.</p>
+      <div class="qa-chart" id="heat-chart" data-draw="heat" data-source="by_annotator" style="min-height: 340px"></div>
+    </div>
+  </section>
+
+  <details id="definitions">
+    <summary>Metric definitions</summary>
+    <dl>
+      <dt>Tasks done</dt><dd>Tasks submitted by the annotator.</dd>
+      <dt>Reviewed</dt><dd>Tasks a reviewer checked (QA sample).</dd>
+      <dt>First-pass rate</dt><dd>Reviewed tasks with no errors on first review, as a share of reviewed tasks.</dd>
+      <dt>Total acceptance rate</dt><dd>Reviewed tasks accepted in the end, including those fixed after rework.</dd>
+      <dt>AHT</dt><dd>Average handle time: total handling minutes divided by tasks done.</dd>
+      <dt>Criterion score</dt><dd>100 minus errors in that criterion per 100 reviewed tasks.</dd>
+      <dt>Rejection rate</dt><dd>Not shown: it equals 100 minus the first-pass rate, so it adds no information.</dd>
+    </dl>
+  </details>
+</div>
+
+<script>
+window.QA = (() => {
+  const cats = [
+    {key: 'label', label: 'Label accuracy'},
+    {key: 'timestamp', label: 'Timestamp precision'},
+    {key: 'missed', label: 'Missed events'},
+    {key: 'guideline', label: 'Guideline adherence'},
+    {key: 'format', label: 'Formatting'}
+  ];
+  const parseDate = d3.utcParse('%Y-%m-%d');
+  const fmtDay = d3.utcFormat('%b %-d');
+  const state = {aht: 'ann', tpd: 'ann', sortKey: 'annotator', sortDir: 'ascending', drawn: {}};
+
+  function setupTip(el) {
+    const tip = document.createElement('div');
+    tip.className = 'qa-tip';
+    el.appendChild(tip);
+    return {
+      show(lines, x, y) {
+        tip.replaceChildren(...lines.map(([a, b]) => {
+          const row = document.createElement('div');
+          if (b === undefined) { row.textContent = a; row.style.fontWeight = '500'; }
+          else { const s = document.createElement('span'); s.className = 'm'; s.textContent = a + ' '; row.append(s, document.createTextNode(b)); }
+          return row;
+        }));
+        tip.style.display = 'block';
+        const w = el.clientWidth, tw = tip.offsetWidth, th = tip.offsetHeight;
+        let left = x + 12; if (left + tw > w) left = Math.max(0, x - tw - 12);
+        let top = y - th / 2; if (top < 0) top = 0;
+        tip.style.left = left + 'px'; tip.style.top = top + 'px';
+      },
+      hide() { tip.style.display = 'none'; }
+    };
+  }
+
+  function placeholder(el, status, msg) {
+    el.replaceChildren();
+    if (status === 'error') { const p = document.createElement('p'); p.className = 'qa-fail'; p.textContent = msg || 'This chart could not load its data.'; el.appendChild(p); }
+    else el.textContent = '—';
+  }
+
+  function textWidth(svg, strings) {
+    const t = svg.append('text').attr('visibility', 'hidden');
+    let m = 0; for (const s of strings) { t.text(s); m = Math.max(m, t.node().getComputedTextLength()); }
+    t.remove(); return m;
+  }
+
+  // Horizontal bars with a median reference line.
+  function hbar(el, rows, {fmt, colorFn, label, median, domain}) {
+    el.replaceChildren();
+    const W = el.clientWidth || 400, rowH = 26;
+    const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', label);
+    const left = textWidth(svg, rows.map((r) => r.name)) + 10;
+    const valW = textWidth(svg, rows.map((r) => fmt(r.value))) + 8;
+    const m = {t: 22, r: valW + 4, b: 8, l: left};
+    const H = m.t + rows.length * rowH + m.b;
+    svg.attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+    const x = d3.scaleLinear().domain(domain || [0, d3.max(rows, (r) => r.value) * 1.05]).range([m.l, W - m.r]);
+    const y = d3.scaleBand().domain(rows.map((r) => r.name)).range([m.t, m.t + rows.length * rowH]).padding(0.25);
+    const tip = setupTip(el);
+    svg.append('g').selectAll('text').data(rows).join('text')
+      .attr('x', m.l - 8).attr('y', (r) => y(r.name) + y.bandwidth() / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text((r) => r.name);
+    svg.append('g').selectAll('rect').data(rows).join('rect')
+      .attr('x', x(x.domain()[0])).attr('y', (r) => y(r.name)).attr('height', y.bandwidth())
+      .attr('width', (r) => Math.max(1, x(r.value) - x(x.domain()[0]))).attr('rx', 2)
+      .style('fill', colorFn)
+      .on('pointermove', (ev, r) => { const [px, py] = d3.pointer(ev, el); tip.show([[r.name], ['Value', fmt(r.value)], ['Median', fmt(median)], ['vs median', (r.value - median >= 0 ? '+' : '') + fmt(r.value - median)]], px, py); })
+      .on('pointerleave', () => tip.hide());
+    svg.append('g').selectAll('text').data(rows).join('text')
+      .attr('x', (r) => x(r.value) + 4).attr('y', (r) => y(r.name) + y.bandwidth() / 2).attr('dy', '0.35em').text((r) => fmt(r.value));
+    const mx = x(median);
+    svg.append('line').attr('x1', mx).attr('x2', mx).attr('y1', m.t - 6).attr('y2', H - m.b)
+      .style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3').attr('stroke-width', 1.5);
+    svg.append('text').attr('x', mx).attr('y', m.t - 10).attr('text-anchor', 'middle').text('Median ' + fmt(median));
+  }
+
+  // Multi-series line chart over dates with hover rule.
+  function lines(el, series, {fmt, label, height = 300}) {
+    el.replaceChildren();
+    const W = el.clientWidth || 400, H = height;
+    const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', label).attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+    const all = series.flatMap((s) => s.values);
+    const dates = Array.from(new Set(all.map((v) => v.date))).sort().map(parseDate);
+    const yMax = d3.max(all, (v) => v.value) * 1.1 || 1;
+    const y0 = d3.scaleLinear().domain([0, yMax]).nice();
+    const yl = textWidth(svg, y0.ticks(5).map(fmt)) + 10;
+    const m = {t: 10, r: 14, b: 26, l: yl};
+    const x = d3.scaleUtc().domain(d3.extent(dates)).range([m.l, W - m.r]);
+    const y = y0.range([H - m.b, m.t]);
+    svg.append('g').attr('class', 'qa-gridl').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.l - m.r)).tickFormat(''));
+    svg.append('g').attr('class', 'qa-axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(fmt).tickSizeOuter(0));
+    const nT = Math.max(2, Math.min(dates.length, Math.floor((W - m.l - m.r) / 60)));
+    svg.append('g').attr('class', 'qa-axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(nT).tickFormat(fmtDay).tickSizeOuter(0));
+    const ln = d3.line().x((v) => x(parseDate(v.date))).y((v) => y(v.value));
+    const g = svg.append('g');
+    const paths = g.selectAll('path').data(series).join('path').attr('d', (s) => ln(s.values)).attr('fill', 'none')
+      .style('stroke', (s) => s.color).attr('stroke-width', (s) => s.width || 2).attr('stroke-opacity', (s) => s.opacity ?? 1);
+    g.selectAll('g.pts').data(series.filter((s) => s.dots)).join('g').selectAll('circle').data((s) => s.values.map((v) => ({...v, color: s.color}))).join('circle')
+      .attr('cx', (v) => x(parseDate(v.date))).attr('cy', (v) => y(v.value)).attr('r', 3).style('fill', (v) => v.color);
+    const rule = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').attr('visibility', 'hidden');
+    const tip = setupTip(el);
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const [px, py] = d3.pointer(ev, svg.node());
+        const d = x.invert(px); const near = dates.reduce((a, b) => Math.abs(b - d) < Math.abs(a - d) ? b : a);
+        const key = d3.utcFormat('%Y-%m-%d')(near); const cx = x(near);
+        rule.attr('x1', cx).attr('x2', cx).attr('visibility', 'visible');
+        const items = series.map((s) => ({name: s.name, v: (s.values.find((v) => v.date === key) || {}).value, bold: s.bold})).filter((i) => i.v != null)
+          .sort((a, b) => (b.bold - a.bold) || (b.v - a.v));
+        tip.show([[fmtDay(near)], ...items.map((i) => [i.name, fmt(i.v)])], cx, py);
+        // highlight closest line
+        const yv = y.invert(py); let best = null, bd = Infinity;
+        for (const i of items) { const dd = Math.abs(i.v - yv); if (dd < bd) { bd = dd; best = i.name; } }
+        paths.attr('stroke-opacity', (s) => s.highlightable ? (s.name === best ? 1 : (s.opacity ?? 1)) : (s.opacity ?? 1))
+          .attr('stroke-width', (s) => s.highlightable && s.name === best ? 2.5 : (s.width || 2));
+      })
+      .on('pointerleave', () => { rule.attr('visibility', 'hidden'); tip.hide(); paths.attr('stroke-opacity', (s) => s.opacity ?? 1).attr('stroke-width', (s) => s.width || 2); });
+  }
+
+  return {cats, state, hbar, lines, placeholder, parseDate, fmtDay, setupTip, textWidth};
+})();
+</script>
+
+<script>
+// ---- Calculations (shown in Sources) ----
+dash.calc('by_annotator', {
+  inputs: ['daily'],
+  title: 'Annotator summary',
+  description: 'Per-annotator totals and rates over the whole period.',
+  fn: (daily) => {
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const crit = ['label', 'timestamp', 'missed', 'guideline', 'format'];
+    return Array.from(d3.group(daily, (d) => d.annotator), ([annotator, rows]) => {
+      const sum = (k) => d3.sum(rows, (r) => +r[k]);
+      const done = sum('tasks_done'), rev = sum('tasks_reviewed');
+      const days = new Set(rows.map((r) => r.date)).size;
+      const out = {
+        annotator, tasks_done: done, tasks_reviewed: rev,
+        fpr: r1(100 * sum('first_pass') / rev), acceptance: r1(100 * sum('accepted') / rev),
+        aht: r1(sum('handle_min') / done), tasks_per_day: r1(done / days)
+      };
+      for (const c of crit) out['score_' + c] = r1(Math.max(0, 100 - 100 * sum('err_' + c) / rev));
+      return out;
+    }).sort((a, b) => d3.ascending(a.annotator, b.annotator));
+  }
+});
+
+dash.calc('kpis', {
+  inputs: ['daily'],
+  title: 'Headline metrics',
+  description: 'Team totals for the whole period, and change between the last 5 working days and the 5 before.',
+  fn: (daily) => {
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const crit = {label: 'Label accuracy', timestamp: 'Timestamp precision', missed: 'Missed events', guideline: 'Guideline adherence', format: 'Formatting'};
+    const dates = Array.from(new Set(daily.map((d) => d.date))).sort();
+    const half = Math.floor(dates.length / 2);
+    const early = new Set(dates.slice(0, half)), late = new Set(dates.slice(half));
+    const agg = (rows) => {
+      const s = (k) => d3.sum(rows, (r) => +r[k]);
+      return {done: s('tasks_done'), rev: s('tasks_reviewed'), fpr: 100 * s('first_pass') / s('tasks_reviewed'), acc: 100 * s('accepted') / s('tasks_reviewed'), aht: s('handle_min') / s('tasks_done')};
+    };
+    const all = agg(daily), a = agg(daily.filter((d) => early.has(d.date))), b = agg(daily.filter((d) => late.has(d.date)));
+    const totals = Object.keys(crit).map((k) => ({k, n: d3.sum(daily, (r) => +r['err_' + k])}));
+    const top = totals.sort((x, y) => y.n - x.n)[0];
+    const onDay = (day) => d3.sum(daily.filter((r) => r.date === day), (r) => +r['err_' + top.k]);
+    return [{
+      tasks_done: all.done, tasks_reviewed: all.rev, coverage: r1(100 * all.rev / all.done),
+      fpr: r1(all.fpr), acceptance: r1(all.acc), aht: r1(all.aht),
+      done_chg: r1(100 * (b.done - a.done) / a.done), fpr_chg: r1(b.fpr - a.fpr), acc_chg: r1(b.acc - a.acc), aht_chg: r1(b.aht - a.aht),
+      top_label: crit[top.k], top_first: onDay(dates[0]), top_last: onDay(dates[dates.length - 1])
+    }];
+  }
+});
+
+dash.calc('daily_ann', {
+  inputs: ['daily'],
+  title: 'Daily metrics per annotator',
+  description: 'AHT and tasks done for each annotator on each day.',
+  fn: (daily) => daily.map((r) => ({date: r.date, annotator: r.annotator, aht: Math.round(10 * +r.handle_min / +r.tasks_done) / 10, tasks_done: +r.tasks_done}))
+    .sort((a, b) => d3.ascending(a.date, b.date) || d3.ascending(a.annotator, b.annotator))
+});
+
+dash.calc('daily_median', {
+  inputs: ['daily'],
+  title: 'Daily team median',
+  description: 'Median AHT and median tasks done across annotators, per day.',
+  fn: (daily) => Array.from(d3.group(daily, (d) => d.date), ([date, rows]) => ({
+    date,
+    median_aht: Math.round(10 * d3.median(rows, (r) => +r.handle_min / +r.tasks_done)) / 10,
+    median_tasks: d3.median(rows, (r) => +r.tasks_done)
+  })).sort((a, b) => d3.ascending(a.date, b.date))
+});
+
+dash.calc('err_by_cat', {
+  inputs: ['daily'],
+  title: 'Errors by criterion',
+  description: 'Total errors logged in each quality criterion over the whole period.',
+  fn: (daily) => [
+    ['label', 'Label accuracy'], ['timestamp', 'Timestamp precision'], ['missed', 'Missed events'], ['guideline', 'Guideline adherence'], ['format', 'Formatting']
+  ].map(([k, criterion]) => ({criterion, errors: d3.sum(daily, (r) => +r['err_' + k])}))
+});
+
+dash.calc('err_by_day', {
+  inputs: ['daily'],
+  title: 'Errors per day by criterion',
+  description: 'Errors logged each day in each quality criterion, all annotators combined.',
+  fn: (daily) => Array.from(d3.group(daily, (d) => d.date), ([date, rows]) => {
+    const o = {date};
+    for (const k of ['label', 'timestamp', 'missed', 'guideline', 'format']) o[k] = d3.sum(rows, (r) => +r['err_' + k]);
+    return o;
+  }).sort((a, b) => d3.ascending(a.date, b.date))
+});
+</script>
+
+<script>
+// ---- Controls (listen and set attributes only) ----
+document.querySelectorAll('.qa-sw').forEach((s) => { s.style.background = dash.colors[+s.dataset.sw]; });
+document.querySelectorAll('.qa-seg').forEach((seg) => {
+  seg.querySelectorAll('button').forEach((btn) => btn.addEventListener('click', () => {
+    seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    QA.state[seg.dataset.chart] = btn.dataset.mode;
+    dash.draw(seg.dataset.chart === 'aht' ? 'aht-chart' : 'tpd-chart');
+  }));
+});
+document.querySelectorAll('#score-metric').forEach((sel) => sel.addEventListener('change', () => dash.draw('score-chart')));
+document.querySelectorAll('#ann-table th[data-sort]').forEach((th) => th.addEventListener('click', () => {
+  const k = th.dataset.sort;
+  if (QA.state.sortKey === k) QA.state.sortDir = QA.state.sortDir === 'ascending' ? 'descending' : 'ascending';
+  else { QA.state.sortKey = k; QA.state.sortDir = k === 'annotator' ? 'ascending' : 'descending'; }
+  document.querySelectorAll('#ann-table th[data-sort]').forEach((h) => h.setAttribute('aria-sort', h.dataset.sort === QA.state.sortKey ? QA.state.sortDir : 'none'));
+  dash.draw('ann-tbody');
+}));
+document.querySelectorAll('#ann-table th[data-sort="annotator"]').forEach((h) => h.setAttribute('aria-sort', 'ascending'));
+
+// Remove skeletons once data settles
+dash.onData(() => {
+  const s = dash.data('kpis').status;
+  if (s !== 'loading') document.querySelectorAll('.dash-skeleton').forEach((e) => e.classList.remove('dash-skeleton'));
+});
+</script>
+
+<script>
+// ---- Drawings ----
+const fmtInt = d3.format(',');
+const kpi = (field, f) => (el) => {
+  const k = dash.data('kpis');
+  el.textContent = k.status === 'ok' && k.data[0] ? f(k.data[0][field]) : '—';
+};
+const one = (v) => d3.format('.1f')(v);
+dash.draw('t-fpr', kpi('fpr', one));
+dash.draw('t-acc', kpi('acceptance', one));
+dash.draw('t-cat', kpi('top_label', (v) => v));
+dash.draw('t-first', kpi('top_first', fmtInt));
+dash.draw('t-last', kpi('top_last', fmtInt));
+dash.draw('k-done', kpi('tasks_done', fmtInt));
+dash.draw('k-rev', kpi('tasks_reviewed', fmtInt));
+dash.draw('k-cov', kpi('coverage', one));
+dash.draw('k-fpr', kpi('fpr', one));
+dash.draw('k-acc', kpi('acceptance', one));
+dash.draw('k-aht', kpi('aht', one));
+
+function change(field, unit, higherIsGood) {
+  return (el) => {
+    const k = dash.data('kpis');
+    if (k.status !== 'ok' || !k.data[0]) { el.textContent = ''; return; }
+    const v = k.data[0][field];
+    const good = v === 0 ? null : (v > 0) === higherIsGood;
+    el.className = 'qa-tile-chg ' + (good === null ? 'qa-flat' : good ? 'qa-good' : 'qa-bad');
+    el.textContent = (v > 0 ? '+' : v < 0 ? '−' : '±') + one(Math.abs(v)) + unit + ' vs prior 5 days';
+  };
+}
+dash.draw('k-done-chg', change('done_chg', '%', true));
+dash.draw('k-fpr-chg', change('fpr_chg', ' pts', true));
+dash.draw('k-acc-chg', change('acc_chg', ' pts', true));
+dash.draw('k-aht-chg', change('aht_chg', ' min', false));
+
+// Annotator table
+dash.draw('ann-tbody', (tbody) => {
+  const s = dash.data('by_annotator');
+  tbody.replaceChildren();
+  if (s.status !== 'ok') {
+    const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 12;
+    td.textContent = s.status === 'error' ? 'The annotator table could not load.' : '—'; if (s.status === 'error') td.className = 'qa-fail';
+    tr.appendChild(td); tbody.appendChild(tr); return;
+  }
+  const rows = s.data.slice();
+  const {sortKey, sortDir} = QA.state;
+  rows.sort((a, b) => (sortDir === 'ascending' ? d3.ascending : d3.descending)(a[sortKey], b[sortKey]));
+  const cols = ['annotator', 'tasks_done', 'tasks_reviewed', 'fpr', 'acceptance', 'aht', 'tasks_per_day', 'score_label', 'score_timestamp', 'score_missed', 'score_guideline', 'score_format'];
+  const grp = new Set(['aht', 'score_label']);
+  // which direction is "good" for highlighting
+  const goodHigh = {fpr: true, acceptance: true, aht: false, tasks_per_day: true, score_label: true, score_timestamp: true, score_missed: true, score_guideline: true, score_format: true};
+  const rank = {};
+  for (const c of Object.keys(goodHigh)) {
+    const sorted = s.data.map((r) => r[c]).sort(d3.ascending);
+    const lo = sorted[2], hi = sorted[sorted.length - 3];
+    rank[c] = (v) => goodHigh[c] ? (v <= lo ? 'qa-low' : v >= hi ? 'qa-high' : '') : (v >= hi ? 'qa-low' : v <= lo ? 'qa-high' : '');
+  }
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    for (const c of cols) {
+      const td = document.createElement('td');
+      const v = r[c];
+      td.textContent = c === 'annotator' ? v : (c === 'tasks_done' || c === 'tasks_reviewed') ? fmtInt(v) : one(v);
+      const cls = [grp.has(c) ? 'qa-grp' : '', rank[c] ? rank[c](v) : ''].filter(Boolean).join(' ');
+      if (cls) td.className = cls;
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+});
+
+function perfChart(metric) {
+  return (el) => {
+    const mode = QA.state[metric];
+    const cfg = metric === 'aht'
+      ? {annField: 'aht', dayField: 'aht', medField: 'median_aht', higherIsGood: false, fmt: one, label: 'AHT in minutes'}
+      : {annField: 'tasks_per_day', dayField: 'tasks_done', medField: 'median_tasks', higherIsGood: true, fmt: (v) => d3.format('.0f')(v), label: 'Tasks per day'};
+    if (mode === 'ann') {
+      const s = dash.data('by_annotator');
+      if (s.status !== 'ok') return QA.placeholder(el, s.status);
+      const rows = s.data.map((r) => ({name: r.annotator, value: r[cfg.annField]})).sort((a, b) => cfg.higherIsGood ? b.value - a.value : a.value - b.value);
+      const med = d3.median(rows, (r) => r.value);
+      QA.hbar(el, rows, {
+        fmt: metric === 'aht' ? one : one, median: med, label: cfg.label + ' by annotator, with team median',
+        colorFn: (r) => ((r.value >= med) === cfg.higherIsGood || r.value === med) ? dash.colors[0] : dash.colors[1]
+      });
+    } else {
+      const s = dash.data('daily_ann'), m = dash.data('daily_median');
+      if (s.status !== 'ok' || m.status !== 'ok') return QA.placeholder(el, s.status !== 'ok' ? s.status : m.status);
+      const series = Array.from(d3.group(s.data, (r) => r.annotator), ([name, rows]) => ({
+        name, values: rows.map((r) => ({date: r.date, value: r[cfg.dayField]})), color: 'var(--cds-chart-muted)', width: 1.25, opacity: 0.7, highlightable: true
+      }));
+      series.push({name: 'Team median', bold: true, values: m.data.map((r) => ({date: r.date, value: r[cfg.medField]})), color: dash.colors[0], width: 3, dots: true});
+      QA.lines(el, series, {fmt: cfg.fmt, label: cfg.label + ' per day for each annotator, with team median'});
+    }
+  };
+}
+dash.draw('aht-chart', perfChart('aht'));
+dash.draw('tpd-chart', perfChart('tpd'));
+
+dash.draw('score-chart', (el) => {
+  const s = dash.data('by_annotator');
+  if (s.status !== 'ok') return QA.placeholder(el, s.status);
+  const sel = document.getElementById('score-metric');
+  const field = sel ? sel.value : 'fpr';
+  const name = sel ? sel.options[sel.selectedIndex].text : 'First-pass rate';
+  const rows = s.data.map((r) => ({name: r.annotator, value: r[field]})).sort((a, b) => b.value - a.value);
+  const med = d3.median(rows, (r) => r.value);
+  const lo = Math.max(0, Math.floor((d3.min(rows, (r) => r.value) - 5) / 5) * 5);
+  QA.hbar(el, rows, {fmt: one, median: med, domain: [lo, 100], label: name + ' by annotator, highest to lowest',
+    colorFn: (r) => r.value >= med ? dash.colors[0] : dash.colors[1]});
+});
+
+dash.draw('err-total', (el) => {
+  const s = dash.data('err_by_cat');
+  if (s.status !== 'ok') return QA.placeholder(el, s.status);
+  const rows = s.data.map((r) => ({name: r.criterion, value: r.errors})).sort((a, b) => b.value - a.value);
+  const total = d3.sum(rows, (r) => r.value);
+  const order = QA.cats.map((c) => c.label);
+  QA.hbar(el, rows, {fmt: fmtInt, median: d3.median(rows, (r) => r.value), label: 'Total errors by quality criterion',
+    colorFn: (r) => dash.colors[order.indexOf(r.name)]});
+});
+
+dash.draw('err-day', (el) => {
+  const s = dash.data('err_by_day');
+  if (s.status !== 'ok') return QA.placeholder(el, s.status);
+  const series = QA.cats.map((c, i) => ({name: c.label, values: s.data.map((r) => ({date: r.date, value: r[c.key]})), color: dash.colors[i], width: 2, dots: true, highlightable: true}));
+  QA.lines(el, series, {fmt: (v) => d3.format('.0f')(v), label: 'Errors per day for each quality criterion'});
+});
+
+dash.draw('heat', (el) => {
+  const s = dash.data('by_annotator');
+  if (s.status !== 'ok') return QA.placeholder(el, s.status);
+  el.replaceChildren();
+  const rows = s.data.slice().sort((a, b) => d3.descending(a.fpr, b.fpr));
+  const cells = rows.flatMap((r) => QA.cats.map((c) => ({name: r.annotator, crit: c.label, v: Math.round(10 * (100 - r['score_' + c.key])) / 10})));
+  const W = el.clientWidth || 400;
+  const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', 'Errors per 100 reviewed tasks, by annotator and criterion');
+  const left = QA.textWidth(svg, rows.map((r) => r.annotator)) + 10;
+  const narrow = (W - left) / QA.cats.length < 110;
+  const top = narrow ? 70 : 28, rowH = 28;
+  const H = top + rows.length * rowH + 4;
+  svg.attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+  const x = d3.scaleBand().domain(QA.cats.map((c) => c.label)).range([left, W]).padding(0.06);
+  const y = d3.scaleBand().domain(rows.map((r) => r.annotator)).range([top, top + rows.length * rowH]).padding(0.06);
+  const max = d3.max(cells, (c) => c.v) || 1;
+  const op = d3.scaleLinear().domain([0, max]).range([0.06, 0.95]);
+  const tip = QA.setupTip(el);
+  svg.append('g').selectAll('text').data(QA.cats).join('text')
+    .attr('transform', (c) => narrow ? `translate(${x(c.label) + x.bandwidth() / 2},${top - 6}) rotate(-35)` : `translate(${x(c.label) + x.bandwidth() / 2},${top - 10})`)
+    .attr('text-anchor', narrow ? 'start' : 'middle').text((c) => c.label);
+  svg.append('g').selectAll('text').data(rows).join('text')
+    .attr('x', left - 8).attr('y', (r) => y(r.annotator) + y.bandwidth() / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text((r) => r.annotator);
+  const g = svg.append('g').selectAll('g').data(cells).join('g');
+  g.append('rect').attr('x', (c) => x(c.crit)).attr('y', (c) => y(c.name)).attr('width', x.bandwidth()).attr('height', y.bandwidth()).attr('rx', 3)
+    .style('fill', 'var(--cds-chart-status-critical)').attr('fill-opacity', (c) => op(c.v))
+    .on('pointermove', (ev, c) => { const [px, py] = d3.pointer(ev, el); tip.show([[c.name], [c.crit, one(c.v) + ' per 100 reviewed']], px, py); })
+    .on('pointerleave', () => tip.hide());
+  g.append('text').attr('x', (c) => x(c.crit) + x.bandwidth() / 2).attr('y', (c) => y(c.name) + y.bandwidth() / 2).attr('dy', '0.35em')
+    .attr('text-anchor', 'middle').attr('pointer-events', 'none').style('fill', (c) => op(c.v) > 0.55 ? '#fff' : 'var(--color-fg)').text((c) => one(c.v));
+});
+</script>
+
+<script>window.__dashRunAll();</script>
+</div>
+</body>
+</html>
